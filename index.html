@@ -1,0 +1,1003 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>交互式音乐生成器</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #111214;
+      --panel: #191b1f;
+      --panel-2: #22252b;
+      --line: #343841;
+      --text: #f2f3ee;
+      --muted: #aeb3ad;
+      --accent: #48d4ad;
+      --accent-2: #ffcc66;
+      --danger: #ff7373;
+      --purple: #b9a8ff;
+      --blue: #73b7ff;
+      --shadow: 0 18px 44px rgba(0, 0, 0, .28);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        linear-gradient(135deg, rgba(72, 212, 173, .09), transparent 28%),
+        linear-gradient(225deg, rgba(255, 204, 102, .08), transparent 31%),
+        var(--bg);
+      color: var(--text);
+    }
+
+    button, input, select {
+      font: inherit;
+    }
+
+    button {
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--panel-2);
+      color: var(--text);
+      cursor: pointer;
+      transition: transform .14s ease, border-color .14s ease, background .14s ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+      border-color: rgba(72, 212, 173, .7);
+    }
+
+    button:active {
+      transform: translateY(0);
+    }
+
+    .app {
+      width: min(1440px, 100%);
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    .topbar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 18px;
+      align-items: end;
+      padding: 20px 0 22px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(32px, 5vw, 68px);
+      line-height: .95;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 12px 0 0;
+      color: var(--muted);
+      max-width: 760px;
+      font-size: 16px;
+      line-height: 1.55;
+    }
+
+    .transport {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+
+    .primary {
+      min-width: 112px;
+      padding: 12px 16px;
+      border-color: rgba(72, 212, 173, .55);
+      background: linear-gradient(180deg, #2fd3a3, #1b8f78);
+      color: #07110f;
+      font-weight: 800;
+    }
+
+    .ghost {
+      padding: 12px 14px;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 14px;
+      min-width: 118px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--line);
+    }
+
+    .playing .dot {
+      background: var(--accent);
+      box-shadow: 0 0 18px rgba(72, 212, 173, .75);
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(280px, 360px) 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .panel {
+      background: rgba(25, 27, 31, .86);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+    }
+
+    .panel h2 {
+      margin: 0;
+      padding: 16px 16px 0;
+      font-size: 15px;
+      color: var(--muted);
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    .controls {
+      position: sticky;
+      top: 18px;
+      padding-bottom: 14px;
+    }
+
+    .control {
+      padding: 15px 16px;
+      border-bottom: 1px solid rgba(52, 56, 65, .78);
+    }
+
+    .control:last-child {
+      border-bottom: 0;
+    }
+
+    .label-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 9px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .value {
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    select, input[type="number"] {
+      width: 100%;
+      min-height: 40px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #111316;
+      color: var(--text);
+      padding: 0 10px;
+    }
+
+    .segment {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+
+    .segment button {
+      height: 38px;
+      padding: 0 8px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .segment button.active {
+      border-color: var(--accent);
+      background: rgba(72, 212, 173, .16);
+      color: var(--text);
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+      padding: 16px;
+    }
+
+    .actions button {
+      min-height: 42px;
+    }
+
+    .main {
+      display: grid;
+      gap: 18px;
+    }
+
+    .visual {
+      overflow: hidden;
+    }
+
+    canvas {
+      width: 100%;
+      display: block;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,.035), transparent),
+        #121417;
+    }
+
+    #scope {
+      height: 190px;
+    }
+
+    .sequencer {
+      padding: 16px;
+      overflow: auto;
+    }
+
+    .seq-header {
+      display: grid;
+      grid-template-columns: 82px repeat(16, minmax(34px, 1fr));
+      gap: 6px;
+      margin-bottom: 8px;
+      min-width: 830px;
+    }
+
+    .step-head {
+      height: 26px;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, .035);
+    }
+
+    .step-head.beat {
+      color: var(--accent-2);
+    }
+
+    .step-head.current {
+      background: rgba(72, 212, 173, .18);
+      color: var(--text);
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 82px repeat(16, minmax(34px, 1fr));
+      gap: 6px;
+      min-width: 830px;
+      margin-bottom: 6px;
+      align-items: center;
+    }
+
+    .note-name {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1;
+      text-align: right;
+      padding-right: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cell {
+      height: 34px;
+      border: 1px solid rgba(52, 56, 65, .88);
+      border-radius: 6px;
+      background: #14161a;
+      position: relative;
+      padding: 0;
+    }
+
+    .cell::after {
+      content: "";
+      position: absolute;
+      inset: 7px;
+      border-radius: 4px;
+      background: transparent;
+      transition: background .12s ease, transform .12s ease;
+    }
+
+    .cell.active::after {
+      background: var(--cell-color, var(--accent));
+      box-shadow: 0 0 16px color-mix(in srgb, var(--cell-color, var(--accent)), transparent 60%);
+    }
+
+    .cell.current {
+      border-color: rgba(255, 204, 102, .9);
+      background: rgba(255, 204, 102, .1);
+    }
+
+    .cell:hover::after {
+      transform: scale(1.08);
+    }
+
+    .drums {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(120px, 1fr));
+      gap: 10px;
+      padding: 16px;
+    }
+
+    .drum {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 10px;
+      align-items: center;
+      min-height: 56px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255,255,255,.035);
+    }
+
+    .drum button {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      color: var(--accent-2);
+    }
+
+    .drum strong {
+      display: block;
+      font-size: 13px;
+    }
+
+    .drum span {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 2px;
+    }
+
+    .footer-tools {
+      display: grid;
+      grid-template-columns: 1.3fr .7fr;
+      gap: 18px;
+    }
+
+    .mini {
+      padding: 16px;
+    }
+
+    .mini p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      line-height: 1.55;
+      font-size: 14px;
+    }
+
+    .progress {
+      height: 10px;
+      border-radius: 99px;
+      background: #101215;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      margin-top: 13px;
+    }
+
+    .progress > div {
+      width: 0;
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    }
+
+    @media (max-width: 980px) {
+      .topbar, .workspace, .footer-tools {
+        grid-template-columns: 1fr;
+      }
+
+      .transport {
+        justify-content: flex-start;
+      }
+
+      .controls {
+        position: static;
+      }
+
+      .drums {
+        grid-template-columns: repeat(2, minmax(120px, 1fr));
+      }
+    }
+
+    @media (max-width: 560px) {
+      .app {
+        padding: 14px;
+      }
+
+      .transport, .actions {
+        grid-template-columns: 1fr;
+      }
+
+      .transport button, .primary, .ghost {
+        width: 100%;
+      }
+
+      .drums {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="topbar">
+      <div>
+        <h1>交互式音乐生成器</h1>
+        <p class="subtitle">点击网格写旋律，调节参数生成新的乐句。播放时每一列都会触发音符与鼓组，适合快速试想法、做循环或导出 MIDI 到宿主软件继续制作。</p>
+      </div>
+      <div class="transport" id="transport">
+        <button class="primary" id="playBtn" type="button">播放</button>
+        <button class="ghost" id="stopBtn" type="button">停止</button>
+        <button class="ghost" id="regenBtn" type="button">重新生成</button>
+        <span class="status"><span class="dot"></span><span id="statusText">待机</span></span>
+      </div>
+    </section>
+
+    <section class="workspace">
+      <aside class="panel controls" aria-label="生成控制">
+        <h2>生成参数</h2>
+        <div class="control">
+          <div class="label-row"><label for="bpm">速度</label><span class="value"><span id="bpmValue">118</span> BPM</span></div>
+          <input id="bpm" type="range" min="64" max="180" value="118">
+        </div>
+        <div class="control">
+          <div class="label-row"><label for="density">音符密度</label><span class="value"><span id="densityValue">46</span>%</span></div>
+          <input id="density" type="range" min="10" max="90" value="46">
+        </div>
+        <div class="control">
+          <div class="label-row"><label for="variation">变化程度</label><span class="value"><span id="variationValue">38</span>%</span></div>
+          <input id="variation" type="range" min="0" max="100" value="38">
+        </div>
+        <div class="control">
+          <div class="label-row"><label for="root">根音</label><span class="value" id="rootValue">C</span></div>
+          <select id="root">
+            <option>C</option><option>C#</option><option>D</option><option>D#</option><option>E</option><option>F</option>
+            <option>F#</option><option>G</option><option>G#</option><option>A</option><option>A#</option><option>B</option>
+          </select>
+        </div>
+        <div class="control">
+          <div class="label-row"><label for="scale">调式</label><span class="value" id="scaleValue">小调</span></div>
+          <select id="scale">
+            <option value="minor">小调</option>
+            <option value="major">大调</option>
+            <option value="dorian">Dorian</option>
+            <option value="pentatonic">五声音阶</option>
+            <option value="phrygian">Phrygian</option>
+          </select>
+        </div>
+        <div class="control">
+          <div class="label-row"><span>音色</span><span class="value" id="waveValue">柔和</span></div>
+          <div class="segment" id="waveButtons" role="group" aria-label="音色选择">
+            <button type="button" class="active" data-wave="sine" data-name="柔和">柔和</button>
+            <button type="button" data-wave="triangle" data-name="明亮">明亮</button>
+            <button type="button" data-wave="sawtooth" data-name="粗糙">粗糙</button>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="mutateBtn" type="button">轻微变奏</button>
+          <button id="clearBtn" type="button">清空</button>
+          <button id="copyBtn" type="button">复制数据</button>
+          <button id="midiBtn" type="button">导出 MIDI</button>
+        </div>
+      </aside>
+
+      <section class="main">
+        <section class="panel visual" aria-label="音频可视化">
+          <canvas id="scope" width="1200" height="260"></canvas>
+        </section>
+
+        <section class="panel sequencer" aria-label="旋律步进器">
+          <div class="seq-header" id="stepHeader"></div>
+          <div id="grid"></div>
+        </section>
+
+        <section class="panel">
+          <h2>鼓组</h2>
+          <div class="drums">
+            <div class="drum"><button type="button" data-drum="kick">▶</button><div><strong>Kick</strong><span>低频脉冲</span></div></div>
+            <div class="drum"><button type="button" data-drum="snare">▶</button><div><strong>Snare</strong><span>反拍推进</span></div></div>
+            <div class="drum"><button type="button" data-drum="hat">▶</button><div><strong>Hat</strong><span>细碎高频</span></div></div>
+            <div class="drum"><button type="button" data-drum="perc">▶</button><div><strong>Perc</strong><span>轻敲装饰</span></div></div>
+          </div>
+        </section>
+
+        <section class="footer-tools">
+          <div class="panel mini">
+            <strong>当前乐句</strong>
+            <p id="phraseText">C 小调 · 16 步 · 准备生成</p>
+            <div class="progress" aria-hidden="true"><div id="progressBar"></div></div>
+          </div>
+          <div class="panel mini">
+            <strong>操作提示</strong>
+            <p>网格越往上音越高。按空格播放或暂停，按 R 重新生成，按 M 做一次轻微变奏。</p>
+          </div>
+        </section>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    const steps = 16;
+    const rows = 8;
+    const noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    const scales = {
+      major: [0, 2, 4, 5, 7, 9, 11],
+      minor: [0, 2, 3, 5, 7, 8, 10],
+      dorian: [0, 2, 3, 5, 7, 9, 10],
+      pentatonic: [0, 3, 5, 7, 10],
+      phrygian: [0, 1, 3, 5, 7, 8, 10]
+    };
+    const scaleLabels = {
+      major: "大调",
+      minor: "小调",
+      dorian: "Dorian",
+      pentatonic: "五声音阶",
+      phrygian: "Phrygian"
+    };
+    const rowColors = ["#ffcc66", "#ffc05d", "#73b7ff", "#48d4ad", "#8ae375", "#b9a8ff", "#ff8aa1", "#f28f5b"];
+    const drumPattern = {
+      kick: [0, 4, 8, 11, 12],
+      snare: [4, 12],
+      hat: [2, 4, 6, 8, 10, 12, 14],
+      perc: [3, 7, 10, 15]
+    };
+
+    const state = {
+      pattern: Array.from({ length: rows }, () => Array(steps).fill(false)),
+      root: "C",
+      scale: "minor",
+      bpm: 118,
+      density: 46,
+      variation: 38,
+      wave: "sine",
+      isPlaying: false,
+      step: 0,
+      timer: null,
+      audio: null,
+      analyser: null,
+      master: null
+    };
+
+    const els = {
+      transport: document.getElementById("transport"),
+      playBtn: document.getElementById("playBtn"),
+      stopBtn: document.getElementById("stopBtn"),
+      regenBtn: document.getElementById("regenBtn"),
+      mutateBtn: document.getElementById("mutateBtn"),
+      clearBtn: document.getElementById("clearBtn"),
+      copyBtn: document.getElementById("copyBtn"),
+      midiBtn: document.getElementById("midiBtn"),
+      statusText: document.getElementById("statusText"),
+      bpm: document.getElementById("bpm"),
+      density: document.getElementById("density"),
+      variation: document.getElementById("variation"),
+      bpmValue: document.getElementById("bpmValue"),
+      densityValue: document.getElementById("densityValue"),
+      variationValue: document.getElementById("variationValue"),
+      root: document.getElementById("root"),
+      scale: document.getElementById("scale"),
+      rootValue: document.getElementById("rootValue"),
+      scaleValue: document.getElementById("scaleValue"),
+      waveButtons: document.getElementById("waveButtons"),
+      waveValue: document.getElementById("waveValue"),
+      stepHeader: document.getElementById("stepHeader"),
+      grid: document.getElementById("grid"),
+      phraseText: document.getElementById("phraseText"),
+      progressBar: document.getElementById("progressBar"),
+      scope: document.getElementById("scope")
+    };
+
+    function noteToFrequency(midi) {
+      return 440 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    function currentMidiRows() {
+      const rootIndex = noteNames.indexOf(state.root);
+      const intervals = scales[state.scale];
+      const notes = [];
+      let octave = 4;
+      while (notes.length < rows) {
+        for (const interval of intervals) {
+          notes.push(12 * octave + rootIndex + interval);
+          if (notes.length === rows) break;
+        }
+        octave++;
+      }
+      return notes.reverse();
+    }
+
+    function midiName(midi) {
+      return `${noteNames[midi % 12]}${Math.floor(midi / 12) - 1}`;
+    }
+
+    function renderHeader() {
+      els.stepHeader.innerHTML = `<div></div>` + Array.from({ length: steps }, (_, i) =>
+        `<div class="step-head ${i % 4 === 0 ? "beat" : ""}" data-head="${i}">${i + 1}</div>`
+      ).join("");
+    }
+
+    function renderGrid() {
+      const midis = currentMidiRows();
+      els.grid.innerHTML = "";
+      state.pattern.forEach((row, r) => {
+        const rowEl = document.createElement("div");
+        rowEl.className = "row";
+        const name = document.createElement("div");
+        name.className = "note-name";
+        name.textContent = midiName(midis[r]);
+        rowEl.appendChild(name);
+        row.forEach((active, s) => {
+          const cell = document.createElement("button");
+          cell.className = `cell ${active ? "active" : ""}`;
+          cell.style.setProperty("--cell-color", rowColors[r]);
+          cell.type = "button";
+          cell.dataset.row = String(r);
+          cell.dataset.step = String(s);
+          cell.ariaLabel = `${midiName(midis[r])} 第 ${s + 1} 步`;
+          cell.addEventListener("click", () => {
+            state.pattern[r][s] = !state.pattern[r][s];
+            cell.classList.toggle("active", state.pattern[r][s]);
+            previewNote(r);
+            updatePhrase();
+          });
+          rowEl.appendChild(cell);
+        });
+        els.grid.appendChild(rowEl);
+      });
+      highlightStep();
+      updatePhrase();
+    }
+
+    function generatePattern(strength = 1) {
+      const density = state.density / 100;
+      const center = Math.floor(rows / 2);
+      state.pattern = state.pattern.map((row, r) => row.map((existing, s) => {
+        if (strength < 1 && Math.random() > strength) return existing;
+        const downbeat = s % 4 === 0 ? .18 : 0;
+        const contour = Math.max(0, .18 - Math.abs(r - center) * .035);
+        const sync = [3, 6, 10, 14].includes(s) ? state.variation / 360 : 0;
+        const chance = density * .55 + downbeat + contour + sync;
+        return Math.random() < chance;
+      }));
+      reduceCrowding();
+      renderGrid();
+    }
+
+    function mutatePattern() {
+      const amount = state.variation / 100;
+      state.pattern = state.pattern.map(row => row.map(active => {
+        if (Math.random() < amount * .23) return !active;
+        return active;
+      }));
+      reduceCrowding();
+      renderGrid();
+    }
+
+    function reduceCrowding() {
+      for (let s = 0; s < steps; s++) {
+        const activeRows = state.pattern.map((row, r) => row[s] ? r : -1).filter(r => r >= 0);
+        while (activeRows.length > 2) {
+          const remove = activeRows.splice(Math.floor(Math.random() * activeRows.length), 1)[0];
+          state.pattern[remove][s] = false;
+        }
+      }
+    }
+
+    function ensureAudio() {
+      if (state.audio) return;
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      state.audio = new AudioContext();
+      state.master = state.audio.createGain();
+      state.master.gain.value = .72;
+      state.analyser = state.audio.createAnalyser();
+      state.analyser.fftSize = 1024;
+      state.master.connect(state.analyser);
+      state.analyser.connect(state.audio.destination);
+      drawScope();
+    }
+
+    function playTone(freq, time, duration, gain = .24) {
+      ensureAudio();
+      const osc = state.audio.createOscillator();
+      const amp = state.audio.createGain();
+      const filter = state.audio.createBiquadFilter();
+      osc.type = state.wave;
+      osc.frequency.setValueAtTime(freq, time);
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(state.wave === "sawtooth" ? 1400 : 2200, time);
+      amp.gain.setValueAtTime(0.0001, time);
+      amp.gain.exponentialRampToValueAtTime(gain, time + .012);
+      amp.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+      osc.connect(filter);
+      filter.connect(amp);
+      amp.connect(state.master);
+      osc.start(time);
+      osc.stop(time + duration + .02);
+    }
+
+    function playDrum(type, time) {
+      ensureAudio();
+      if (type === "kick") {
+        const osc = state.audio.createOscillator();
+        const amp = state.audio.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(130, time);
+        osc.frequency.exponentialRampToValueAtTime(42, time + .16);
+        amp.gain.setValueAtTime(.58, time);
+        amp.gain.exponentialRampToValueAtTime(.001, time + .18);
+        osc.connect(amp).connect(state.master);
+        osc.start(time);
+        osc.stop(time + .2);
+        return;
+      }
+
+      const bufferSize = state.audio.sampleRate * .22;
+      const buffer = state.audio.createBuffer(1, bufferSize, state.audio.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+      const noise = state.audio.createBufferSource();
+      const amp = state.audio.createGain();
+      const filter = state.audio.createBiquadFilter();
+      noise.buffer = buffer;
+      filter.type = type === "hat" ? "highpass" : "bandpass";
+      filter.frequency.value = type === "hat" ? 7200 : type === "snare" ? 1600 : 2600;
+      amp.gain.setValueAtTime(type === "hat" ? .16 : .28, time);
+      amp.gain.exponentialRampToValueAtTime(.001, time + (type === "hat" ? .05 : .14));
+      noise.connect(filter).connect(amp).connect(state.master);
+      noise.start(time);
+      noise.stop(time + .22);
+    }
+
+    function playStep(s) {
+      const time = state.audio.currentTime + .018;
+      const duration = (60 / state.bpm) * .44;
+      const midis = currentMidiRows();
+      state.pattern.forEach((row, r) => {
+        if (row[s]) {
+          const human = (Math.random() - .5) * .012;
+          playTone(noteToFrequency(midis[r]), time + human, duration, .21);
+        }
+      });
+      Object.entries(drumPattern).forEach(([type, pattern]) => {
+        if (pattern.includes(s)) playDrum(type, time);
+      });
+      highlightStep();
+    }
+
+    function schedule() {
+      clearTimeout(state.timer);
+      if (!state.isPlaying) return;
+      playStep(state.step);
+      state.step = (state.step + 1) % steps;
+      state.timer = setTimeout(schedule, (60 / state.bpm / 4) * 1000);
+    }
+
+    async function togglePlay() {
+      ensureAudio();
+      if (state.audio.state === "suspended") await state.audio.resume();
+      state.isPlaying = !state.isPlaying;
+      els.transport.classList.toggle("playing", state.isPlaying);
+      els.playBtn.textContent = state.isPlaying ? "暂停" : "播放";
+      els.statusText.textContent = state.isPlaying ? "播放中" : "已暂停";
+      if (state.isPlaying) schedule();
+      else clearTimeout(state.timer);
+    }
+
+    function stop() {
+      state.isPlaying = false;
+      clearTimeout(state.timer);
+      state.step = 0;
+      els.transport.classList.remove("playing");
+      els.playBtn.textContent = "播放";
+      els.statusText.textContent = "待机";
+      highlightStep();
+    }
+
+    function highlightStep() {
+      document.querySelectorAll(".current").forEach(el => el.classList.remove("current"));
+      document.querySelectorAll(`[data-step="${state.step}"], [data-head="${state.step}"]`).forEach(el => el.classList.add("current"));
+      els.progressBar.style.width = `${(state.step / steps) * 100}%`;
+    }
+
+    function previewNote(row) {
+      ensureAudio();
+      if (state.audio.state === "suspended") state.audio.resume();
+      playTone(noteToFrequency(currentMidiRows()[row]), state.audio.currentTime + .01, .18, .18);
+    }
+
+    function updateControls() {
+      state.bpm = Number(els.bpm.value);
+      state.density = Number(els.density.value);
+      state.variation = Number(els.variation.value);
+      state.root = els.root.value;
+      state.scale = els.scale.value;
+      els.bpmValue.textContent = state.bpm;
+      els.densityValue.textContent = state.density;
+      els.variationValue.textContent = state.variation;
+      els.rootValue.textContent = state.root;
+      els.scaleValue.textContent = scaleLabels[state.scale];
+      updatePhrase();
+    }
+
+    function updatePhrase() {
+      const count = state.pattern.flat().filter(Boolean).length;
+      els.phraseText.textContent = `${state.root} ${scaleLabels[state.scale]} · ${count} 个音符 · ${state.bpm} BPM · ${document.querySelector("[data-wave].active").dataset.name}`;
+    }
+
+    function drawScope() {
+      const ctx = els.scope.getContext("2d");
+      const dpr = window.devicePixelRatio || 1;
+      const rect = els.scope.getBoundingClientRect();
+      els.scope.width = Math.max(1, Math.floor(rect.width * dpr));
+      els.scope.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const data = new Uint8Array(state.analyser.frequencyBinCount);
+      const draw = () => {
+        requestAnimationFrame(draw);
+        const w = rect.width;
+        const h = rect.height;
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = "#121417";
+        ctx.fillRect(0, 0, w, h);
+        if (!state.analyser) return;
+        state.analyser.getByteFrequencyData(data);
+        const bars = 92;
+        const bw = w / bars;
+        for (let i = 0; i < bars; i++) {
+          const v = data[Math.floor(i * data.length / bars)] / 255;
+          const barH = Math.max(3, v * h * .82);
+          const hue = i < bars * .38 ? "#48d4ad" : i < bars * .68 ? "#ffcc66" : "#73b7ff";
+          ctx.fillStyle = hue;
+          ctx.globalAlpha = .28 + v * .72;
+          ctx.fillRect(i * bw + 2, h - barH, Math.max(2, bw - 4), barH);
+        }
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = "rgba(255,255,255,.08)";
+        ctx.beginPath();
+        ctx.moveTo(0, h * .5);
+        ctx.lineTo(w, h * .5);
+        ctx.stroke();
+      };
+      draw();
+    }
+
+    function playDrumPreview(type) {
+      ensureAudio();
+      if (state.audio.state === "suspended") state.audio.resume();
+      playDrum(type, state.audio.currentTime + .01);
+    }
+
+    function copyData() {
+      const payload = JSON.stringify({
+        root: state.root,
+        scale: state.scale,
+        bpm: state.bpm,
+        wave: state.wave,
+        pattern: state.pattern
+      }, null, 2);
+      navigator.clipboard.writeText(payload).then(() => {
+        els.statusText.textContent = "已复制";
+        setTimeout(() => els.statusText.textContent = state.isPlaying ? "播放中" : "待机", 900);
+      });
+    }
+
+    function writeVarLen(value) {
+      let buffer = value & 0x7f;
+      const bytes = [];
+      while ((value >>= 7)) {
+        buffer <<= 8;
+        buffer |= ((value & 0x7f) | 0x80);
+      }
+      while (true) {
+        bytes.push(buffer & 0xff);
+        if (buffer & 0x80) buffer >>= 8;
+        else break;
+      }
+      return bytes;
+    }
+
+    function exportMidi() {
+      const ppq = 96;
+      const stepTicks = ppq / 4;
+      const midis = currentMidiRows();
+      const events = [];
+      const tempo = Math.round(60000000 / state.bpm);
+      events.push({ tick: 0, bytes: [0xff, 0x51, 0x03, (tempo >> 16) & 255, (tempo >> 8) & 255, tempo & 255] });
+      state.pattern.forEach((row, r) => row.forEach((active, s) => {
+        if (!active) return;
+        const tick = s * stepTicks;
+        const note = midis[r];
+        events.push({ tick, bytes: [0x90, note, 92] });
+        events.push({ tick: tick + stepTicks * .8, bytes: [0x80, note, 0] });
+      }));
+      events.sort((a, b) => a.tick - b.tick);
+      let lastTick = 0;
+      const track = [];
+      for (const event of events) {
+        const delta = Math.round(event.tick - lastTick);
+        track.push(...writeVarLen(delta), ...event.bytes);
+        lastTick = Math.round(event.tick);
+      }
+      track.push(0x00, 0xff, 0x2f, 0x00);
+      const header = [77, 84, 104, 100, 0, 0, 0, 6, 0, 0, 0, 1, (ppq >> 8) & 255, ppq & 255];
+      const length = track.length;
+      const trackHeader = [77, 84, 114, 107, (length >> 24) & 255, (length >> 16) & 255, (length >> 8) & 255, length & 255];
+      const bytes = new Uint8Array([...header, ...trackHeader, ...track]);
+      const blob = new Blob([bytes], { type: "audio/midi" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `generated-${state.root}-${state.scale}-${state.bpm}bpm.mid`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function bind() {
+      els.playBtn.addEventListener("click", togglePlay);
+      els.stopBtn.addEventListener("click", stop);
+      els.regenBtn.addEventListener("click", () => generatePattern(1));
+      els.mutateBtn.addEventListener("click", mutatePattern);
+      els.clearBtn.addEventListener("click", () => {
+        state.pattern = Array.from({ length: rows }, () => Array(steps).fill(false));
+        renderGrid();
+      });
+      els.copyBtn.addEventListener("click", copyData);
+      els.midiBtn.addEventListener("click", exportMidi);
+      [els.bpm, els.density, els.variation, els.root, els.scale].forEach(el => {
+        el.addEventListener("input", () => {
+          updateControls();
+          if (el === els.root || el === els.scale) renderGrid();
+        });
+      });
+      els.waveButtons.addEventListener("click", event => {
+        const btn = event.target.closest("[data-wave]");
+        if (!btn) return;
+        document.querySelectorAll("[data-wave]").forEach(item => item.classList.remove("active"));
+        btn.classList.add("active");
+        state.wave = btn.dataset.wave;
+        els.waveValue.textContent = btn.dataset.name;
+        updatePhrase();
+      });
+      document.querySelectorAll("[data-drum]").forEach(btn => {
+        btn.addEventListener("click", () => playDrumPreview(btn.dataset.drum));
+      });
+      window.addEventListener("keydown", event => {
+        if (event.target.matches("input, select, button")) return;
+        if (event.code === "Space") {
+          event.preventDefault();
+          togglePlay();
+        }
+        if (event.key.toLowerCase() === "r") generatePattern(1);
+        if (event.key.toLowerCase() === "m") mutatePattern();
+      });
+      window.addEventListener("resize", () => {
+        if (state.analyser) drawScope();
+      });
+    }
+
+    renderHeader();
+    bind();
+    updateControls();
+    generatePattern(1);
+  </script>
+</body>
+</html>
