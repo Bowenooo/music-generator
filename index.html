@@ -122,6 +122,27 @@
       background: var(--line);
     }
 
+    .audio-unlock {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .audio-unlock[hidden] {
+      display: none;
+    }
+
+    .audio-unlock button {
+      min-height: 34px;
+      padding: 0 12px;
+      border-color: rgba(255, 204, 102, .55);
+      color: var(--accent-2);
+    }
+
     .playing .dot {
       background: var(--accent);
       box-shadow: 0 0 18px rgba(72, 212, 173, .75);
@@ -449,6 +470,10 @@
         <button class="ghost" id="stopBtn" type="button">停止</button>
         <button class="ghost" id="regenBtn" type="button">重新生成</button>
         <span class="status"><span class="dot"></span><span id="statusText">待机</span></span>
+        <div class="audio-unlock" id="audioUnlock">
+          <span>手机浏览器可能需要先开启声音</span>
+          <button id="unlockBtn" type="button">开启声音</button>
+        </div>
       </div>
     </section>
 
@@ -570,6 +595,7 @@
       variation: 38,
       wave: "sine",
       isPlaying: false,
+      audioUnlocked: false,
       step: 0,
       timer: null,
       audio: null,
@@ -582,6 +608,8 @@
       playBtn: document.getElementById("playBtn"),
       stopBtn: document.getElementById("stopBtn"),
       regenBtn: document.getElementById("regenBtn"),
+      audioUnlock: document.getElementById("audioUnlock"),
+      unlockBtn: document.getElementById("unlockBtn"),
       mutateBtn: document.getElementById("mutateBtn"),
       clearBtn: document.getElementById("clearBtn"),
       copyBtn: document.getElementById("copyBtn"),
@@ -705,6 +733,10 @@
     function ensureAudio() {
       if (state.audio) return;
       const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) {
+        els.statusText.textContent = "浏览器不支持音频";
+        return;
+      }
       state.audio = new AudioContext();
       state.master = state.audio.createGain();
       state.master.gain.value = .72;
@@ -715,8 +747,32 @@
       drawScope();
     }
 
+    async function unlockAudio() {
+      ensureAudio();
+      if (!state.audio) return false;
+      try {
+        if (state.audio.state === "suspended") await state.audio.resume();
+        const buffer = state.audio.createBuffer(1, 1, state.audio.sampleRate);
+        const source = state.audio.createBufferSource();
+        const silent = state.audio.createGain();
+        silent.gain.value = 0.0001;
+        source.buffer = buffer;
+        source.connect(silent).connect(state.master);
+        source.start(0);
+        state.audioUnlocked = state.audio.state === "running";
+        els.audioUnlock.hidden = state.audioUnlocked;
+        els.statusText.textContent = state.audioUnlocked ? "声音已开启" : "点开启声音";
+        return state.audioUnlocked;
+      } catch (error) {
+        els.audioUnlock.hidden = false;
+        els.statusText.textContent = "点开启声音";
+        return false;
+      }
+    }
+
     function playTone(freq, time, duration, gain = .24) {
       ensureAudio();
+      if (!state.audio || state.audio.state !== "running") return;
       const osc = state.audio.createOscillator();
       const amp = state.audio.createGain();
       const filter = state.audio.createBiquadFilter();
@@ -736,6 +792,7 @@
 
     function playDrum(type, time) {
       ensureAudio();
+      if (!state.audio || state.audio.state !== "running") return;
       if (type === "kick") {
         const osc = state.audio.createOscillator();
         const amp = state.audio.createGain();
@@ -792,8 +849,8 @@
     }
 
     async function togglePlay() {
-      ensureAudio();
-      if (state.audio.state === "suspended") await state.audio.resume();
+      const ready = await unlockAudio();
+      if (!ready) return;
       state.isPlaying = !state.isPlaying;
       els.transport.classList.toggle("playing", state.isPlaying);
       els.playBtn.textContent = state.isPlaying ? "暂停" : "播放";
@@ -805,11 +862,26 @@
     function stop() {
       state.isPlaying = false;
       clearTimeout(state.timer);
+      state.timer = null;
       state.step = 0;
       els.transport.classList.remove("playing");
       els.playBtn.textContent = "播放";
       els.statusText.textContent = "待机";
       highlightStep();
+    }
+
+    function shutdownAudio() {
+      stop();
+      state.audioUnlocked = false;
+      if (state.master) state.master.gain.setValueAtTime(0, state.audio ? state.audio.currentTime : 0);
+      if (state.audio && state.audio.state !== "closed") {
+        state.audio.suspend().catch(() => {});
+        state.audio.close().catch(() => {});
+      }
+      state.audio = null;
+      state.analyser = null;
+      state.master = null;
+      els.audioUnlock.hidden = false;
     }
 
     function highlightStep() {
@@ -819,8 +891,8 @@
     }
 
     function previewNote(row) {
-      ensureAudio();
-      if (state.audio.state === "suspended") state.audio.resume();
+      unlockAudio();
+      if (!state.audio || state.audio.state !== "running") return;
       playTone(noteToFrequency(currentMidiRows()[row]), state.audio.currentTime + .01, .18, .18);
     }
 
@@ -881,8 +953,8 @@
     }
 
     function playDrumPreview(type) {
-      ensureAudio();
-      if (state.audio.state === "suspended") state.audio.resume();
+      unlockAudio();
+      if (!state.audio || state.audio.state !== "running") return;
       playDrum(type, state.audio.currentTime + .01);
     }
 
@@ -953,6 +1025,10 @@
 
     function bind() {
       els.playBtn.addEventListener("click", togglePlay);
+      els.unlockBtn.addEventListener("click", unlockAudio);
+      window.addEventListener("pointerdown", () => {
+        if (!state.audioUnlocked) unlockAudio();
+      }, { once: true });
       els.stopBtn.addEventListener("click", stop);
       els.regenBtn.addEventListener("click", () => generatePattern(1));
       els.mutateBtn.addEventListener("click", mutatePattern);
@@ -991,6 +1067,11 @@
       });
       window.addEventListener("resize", () => {
         if (state.analyser) drawScope();
+      });
+      window.addEventListener("pagehide", shutdownAudio);
+      window.addEventListener("beforeunload", shutdownAudio);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) shutdownAudio();
       });
     }
 
